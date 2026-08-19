@@ -1,0 +1,18 @@
+[Unit]
+Description=chrome-claude bridge (Chrome extension -> Claude Code CLI)
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/neil/chrome-claude
+# Boot is already crowded; let the rest of the session settle first.
+ExecStartPre=/usr/bin/sleep 45
+ExecStart=/home/neil/.bun/bin/bun run /home/neil/chrome-claude/server.ts
+Environment=PATH=/home/neil/.local/bin:/home/neil/.bun/bin:/home/neil/.nvm/versions/node/v25.8.0/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CLAUDE_MODEL=sonnet
+Restart=on-failure
+RestartSec=10
+Nice=5
+
+[Install]
+WantedBy=default.target

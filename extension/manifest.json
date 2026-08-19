@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Claude Local Bridge",
+  "version": "1.0.0",
+  "description": "Translate, reply-suggest, analyze and ask Claude via a local bridge server.",
+  "permissions": ["tabs", "storage"],
+  "host_permissions": ["http://127.0.0.1:8787/*", "<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
