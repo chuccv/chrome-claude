@@ -30,7 +30,8 @@
       .cc-menu-item { padding: 9px 14px; cursor: pointer; }
       .cc-menu-item.cc-active { background: #2563eb; color: #fff; }
       .cc-menu-input { padding: 8px; border-top: 1px solid #eee; display: none; }
-      .cc-menu-input input { width: 100%; box-sizing: border-box; padding: 6px; font: 13px sans-serif; }
+      .cc-menu-input input { width: 100%; box-sizing: border-box; padding: 6px; font: 13px sans-serif;
+        color: #111; -webkit-text-fill-color: #111; background: #fff; border: 1px solid #ccc; border-radius: 4px; }
       .cc-panel { position: fixed; bottom: 20px; right: 20px; z-index: 2147483647;
         width: 380px; max-height: 60vh; background: #fff; color: #111; border: 1px solid #ccc;
         border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.3); font: 13px/1.5 sans-serif;
@@ -41,7 +42,10 @@
       .cc-panel-body { padding: 10px 12px; overflow-y: auto; white-space: pre-wrap; flex: 1; }
       .cc-panel-footer { padding: 8px 12px; border-top: 1px solid #eee; display: flex; gap: 8px; }
       .cc-panel-footer button { cursor: pointer; padding: 5px 10px; border: 1px solid #ccc;
-        border-radius: 4px; background: #f7f7f7; font: 12px sans-serif; }
+        border-radius: 4px; background: #f7f7f7; font: 12px sans-serif;
+        /* Buttons do not inherit color; without this they take the host page's
+           (often light) button text colour and vanish on a light panel. */
+        color: #111; -webkit-text-fill-color: #111; opacity: 1; }
       .cc-panel-footer button:hover { background: #eee; }
     `;
     document.documentElement.appendChild(style);
@@ -228,8 +232,6 @@
     closeMenu();
     const menu = document.createElement('div');
     menu.className = 'cc-menu';
-    menu.style.left = x + 'px';
-    menu.style.top = y + 'px';
     menu.innerHTML = `
       <div class="cc-menu-item" data-idx="0">Gợi ý reply khách</div>
       <div class="cc-menu-item" data-idx="1">Phân tích vấn đề</div>
@@ -238,6 +240,30 @@
     `;
     document.documentElement.appendChild(menu);
     menuEl = menu;
+
+    // Keep the menu fully inside the viewport: it is position:fixed, so any part
+    // past innerWidth/innerHeight is simply cut off. Re-run whenever its size changes.
+    function clampIntoViewport() {
+      const r = menu.getBoundingClientRect();
+      const M = 8; // viewport margin
+      const GAP = 6; // distance from the cursor
+
+      // Below the cursor by default; flip above it when there is no room below.
+      let top = y + GAP;
+      if (top + r.height > window.innerHeight - M) {
+        const above = y - GAP - r.height;
+        top = above >= M ? above : window.innerHeight - r.height - M;
+      }
+      // Same idea horizontally: prefer right of the cursor, flip left if needed.
+      let left = x + GAP;
+      if (left + r.width > window.innerWidth - M) {
+        const leftOf = x - GAP - r.width;
+        left = leftOf >= M ? leftOf : window.innerWidth - r.width - M;
+      }
+      menu.style.left = Math.max(M, left) + 'px';
+      menu.style.top = Math.max(M, top) + 'px';
+    }
+    clampIntoViewport();
 
     let activeIdx = 0;
     const items = Array.from(menu.querySelectorAll('.cc-menu-item'));
@@ -253,6 +279,7 @@
       if (idx === 2) {
         // "Chụp trang & hỏi" needs a question first; reveal inline input.
         inputWrap.style.display = 'block';
+        clampIntoViewport(); // the menu just got taller
         input.focus();
         return;
       }
