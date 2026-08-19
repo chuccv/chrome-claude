@@ -158,9 +158,13 @@
     // Text selected on a read-only part of the page: nothing to replace, so
     // translate the selection and show it in the panel instead.
     if (!editable) {
-      const selected = window.getSelection().toString().trim();
+      const sel = window.getSelection();
+      const selected = sel.toString().trim();
       if (selected) {
-        runAndShowPanel('translate', 'Dịch', selected);
+        // Capture the rect now: the selection may be gone by the time the
+        // translation comes back.
+        const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+        runAndShowPanel('translate', 'Dịch', selected, undefined, rect);
         return;
       }
     }
@@ -190,7 +194,9 @@
   }
 
   // ---------- Floating result panel ----------
-  function showResultPanel(title, content) {
+  // anchor: optional DOMRect (the selection) to place the panel next to.
+  // Without one the panel sits in the bottom-right corner.
+  function showResultPanel(title, content, anchor) {
     closePanel();
     const panel = document.createElement('div');
     panel.className = 'cc-panel';
@@ -207,6 +213,23 @@
     `;
     panel.querySelector('.cc-panel-body').textContent = content;
     document.documentElement.appendChild(panel);
+
+    if (anchor) {
+      // Sit just below the selection, flipping above it when there is no room,
+      // so the translation reads next to the text it came from.
+      const M = 8, GAP = 8;
+      const r = panel.getBoundingClientRect();
+      let top = anchor.bottom + GAP;
+      if (top + r.height > window.innerHeight - M) {
+        const above = anchor.top - GAP - r.height;
+        top = above >= M ? above : window.innerHeight - r.height - M;
+      }
+      const left = Math.min(Math.max(M, anchor.left), window.innerWidth - r.width - M);
+      panel.style.bottom = 'auto';
+      panel.style.right = 'auto';
+      panel.style.left = Math.max(M, left) + 'px';
+      panel.style.top = Math.max(M, top) + 'px';
+    }
 
     panel.querySelector('.cc-panel-close').addEventListener('click', () => panel.remove());
     panel.querySelector('[data-act="copy"]').addEventListener('click', () => {
@@ -227,12 +250,12 @@
   }
 
   // ---------- Action runner for menu items ----------
-  async function runAndShowPanel(action, title, text, imageBase64) {
+  async function runAndShowPanel(action, title, text, imageBase64, anchor) {
     showLoadingToast();
     try {
       const result = await runAction(action, text, imageBase64);
       hideToast();
-      showResultPanel(title, result);
+      showResultPanel(title, result, anchor);
     } catch (err) {
       showErrorToast(err.message);
     }

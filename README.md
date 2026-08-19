@@ -57,7 +57,7 @@ The server must be running for the extension to work.
 |---|---|---|
 | `PORT` | `8787` | Port the bridge server binds to, on `127.0.0.1`. |
 | `CLAUDE_MODEL` | `sonnet` | Model passed to `claude -p --model`. |
-| `WARM_IDLE_MS` | `900000` | Idle time before the pre-warmed translate process is killed. Set to a small value to free RAM sooner. |
+| `WARM_IDLE_MS` | `0` (never) | Idle milliseconds before the pre-warmed translate process is killed. `0` keeps it alive for the life of the server. |
 
 ## Security
 
@@ -70,7 +70,7 @@ The server must be running for the extension to work.
 ## Limitations
 
 - Latency is dominated by `claude` session startup, not inference: translating one word costs about as much as a full sentence. Translation keeps one pre-warmed process idling and answers in ~2s; the other actions start a fresh session and take ~5s plus generation time.
-- That warm spare holds ~290MB of RAM. It is released after 15 minutes with no translations, so the next one pays the cold start again.
+- That warm spare holds ~290MB of RAM for as long as the server runs. Set `WARM_IDLE_MS` if you would rather give the memory back between bursts.
 - The extension reads `document.body.innerText` for page content; there is no per-site parsing.
 - No auto-fill of form fields with the result — you copy/paste or it replaces the focused field (translate only).
 
