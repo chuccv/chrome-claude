@@ -45,6 +45,9 @@ async function runClaude(action: Action, text: string, meta: Meta) {
     "--mcp-config", '{"mcpServers":{}}',
     "--system-prompt", SYSTEM[action],
   ];
+  // Translation needs no deliberation. Measured gain is small (~4%) because the
+  // cost is CLI session startup, not inference, but it is free.
+  if (action === "translate") args.push("--effort", "low");
   // Only the screenshot action needs to touch the filesystem.
   if (action === "ask") args.push("--add-dir", "/tmp", "--allowed-tools", "Read");
 
