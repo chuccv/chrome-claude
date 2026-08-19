@@ -65,6 +65,81 @@ async function runClaude(action: Action, text: string, meta: Meta) {
   return out.trim();
 }
 
+// --- Warm process pool -------------------------------------------------
+// Most of a call's latency is `claude` session startup (~4.7s), not inference:
+// translating one word costs about as much as a full sentence. So keep one
+// already-booted process idling on stdin. A request feeds it a message and gets
+// an answer in ~2.2s, then the process is discarded and a fresh spare warmed.
+// One message per process on purpose — reusing it would let earlier text bleed
+// into later translations.
+
+type Warm = { proc: Bun.Subprocess; reader: ReadableStreamDefaultReader<Uint8Array>; buf: string };
+let spare: Warm | null = null;
+
+function spawnWarm(): Warm {
+  const proc = Bun.spawn(
+    ["claude", "-p", "--model", MODEL,
+      "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+      "--no-session-persistence", "--disable-slash-commands",
+      "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+      "--effort", "low",
+      "--system-prompt", SYSTEM.translate],
+    { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+  );
+  return { proc, reader: (proc.stdout as ReadableStream<Uint8Array>).getReader(), buf: "" };
+}
+
+// An idle spare costs ~290MB of RAM. Hold it only while translations are
+// actually happening; after a quiet spell, release it and pay the cold ~4.7s
+// on the next call.
+const IDLE_MS = Number(process.env.WARM_IDLE_MS || 15 * 60 * 1000);
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function warmUp() {
+  if (!spare) spare = spawnWarm();
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    spare?.proc.kill();
+    spare = null;
+    console.log("warm spare released after idle");
+  }, IDLE_MS);
+  idleTimer.unref?.();
+}
+
+async function runWarmTranslate(text: string): Promise<string> {
+  const w = spare || spawnWarm();
+  spare = null;
+  warmUp(); // boot the next spare while this one works
+
+  const wrapped = `Translate the text between the markers. Output only the translation.\n<<<\n${text}\n>>>`;
+  (w.proc.stdin as any).write(
+    JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: wrapped }] } }) + "\n",
+  );
+  await (w.proc.stdin as any).flush();
+
+  const dec = new TextDecoder();
+  try {
+    while (true) {
+      const { value, done } = await w.reader.read();
+      if (done) throw new Error("claude closed the stream before answering");
+      w.buf += dec.decode(value);
+      let i: number;
+      while ((i = w.buf.indexOf("\n")) >= 0) {
+        const line = w.buf.slice(0, i);
+        w.buf = w.buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "result") {
+          if (ev.is_error) throw new Error(String(ev.result || "claude reported an error"));
+          return String(ev.result).trim();
+        }
+      }
+    }
+  } finally {
+    w.proc.kill();
+  }
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type",
@@ -103,7 +178,10 @@ Bun.serve({
       }
 
       const started = Date.now();
-      const result = await runClaude(body.action, body.text || "", meta);
+      const result =
+        body.action === "translate"
+          ? await runWarmTranslate(body.text || "")
+          : await runClaude(body.action, body.text || "", meta);
       console.log(`${body.action} ${Date.now() - started}ms ${body.url || ""}`);
       return json({ result });
     } catch (e) {
@@ -113,4 +191,5 @@ Bun.serve({
   },
 });
 
-console.log(`chrome-claude bridge on http://127.0.0.1:${PORT} (model: ${MODEL})`);
+warmUp();
+console.log(`chrome-claude bridge on http://127.0.0.1:${PORT} (model: ${MODEL}, warm spare ready)`);
