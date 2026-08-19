@@ -28,7 +28,7 @@ The content script never talks to the network directly — the background servic
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl+Space` | Translate the focused input/textarea/contenteditable in place (VI->EN, EN->VI, auto-detected). Press again within 10s to undo. |
+| `Ctrl+Space` | Translate the focused input/textarea/contenteditable in place (VI->EN, EN->VI, auto-detected). Press again within 10s to undo. With text selected outside an editable field, the translation opens in the result panel instead. |
 | `Ctrl+Shift+Space` | Open a menu: "Suggest customer reply", "Analyse the problem", "Screenshot & ask". |
 
 ## Requirements

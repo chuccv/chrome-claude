@@ -153,6 +153,17 @@
   // ---------- Ctrl+Space: translate in place ----------
   async function handleTranslate() {
     const el = document.activeElement;
+    const editable = isTextInput(el) || (el && el.isContentEditable);
+
+    // Text selected on a read-only part of the page: nothing to replace, so
+    // translate the selection and show it in the panel instead.
+    if (!editable) {
+      const selected = window.getSelection().toString().trim();
+      if (selected) {
+        runAndShowPanel('translate', 'Dịch', selected);
+        return;
+      }
+    }
 
     // Second Ctrl+Space within 10s on the same element = undo.
     if (undoState && undoState.el === el && Date.now() < undoState.expiresAt) {
